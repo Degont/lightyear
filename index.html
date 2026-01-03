@@ -1,0 +1,2297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lightyear</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: linear-gradient(135deg, #0a0a12 0%, #1a1a2e 50%, #0f0f1a 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+        
+        /* Animated background grid */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: -1;
+        }
+        
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            backdrop-filter: blur(5px);
+        }
+        
+        .overlay-content {
+            text-align: center;
+            padding: 60px;
+            background: linear-gradient(145deg, rgba(20, 20, 40, 0.95), rgba(10, 10, 25, 0.98));
+            border: 2px solid #00ffff;
+            border-radius: 20px;
+            box-shadow: 
+                0 0 60px rgba(0, 255, 255, 0.3),
+                inset 0 0 60px rgba(0, 255, 255, 0.05);
+            max-width: 500px;
+        }
+        
+        .overlay-content h1 {
+            font-family: 'Orbitron', monospace;
+            font-size: 3rem;
+            font-weight: 900;
+            background: linear-gradient(135deg, #00ffff, #ff00ff, #00ffff);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradientShift 3s ease infinite;
+            margin-bottom: 20px;
+            text-shadow: 0 0 30px rgba(0, 255, 255, 0.5);
+        }
+        
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        .overlay-content p {
+            font-size: 1.3rem;
+            margin-bottom: 30px;
+            color: #aaa;
+        }
+        
+        #join-btn {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.2rem;
+            padding: 18px 50px;
+            background: linear-gradient(135deg, #00ffff, #0088aa);
+            border: none;
+            border-radius: 50px;
+            color: #000;
+            cursor: pointer;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.4);
+        }
+        
+        #join-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 50px rgba(0, 255, 255, 0.7);
+        }
+        
+        #status-message {
+            margin-top: 20px;
+            font-size: 1.1rem;
+            color: #ffaa00;
+            min-height: 30px;
+        }
+        
+        .hidden { display: none !important; }
+        
+        /* Main Game Container */
+        #game-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            padding-top: 100px;
+            padding-bottom: 140px;
+            min-height: 100vh;
+        }
+        
+        .grid-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+        
+        .grid-section.hidden-view {
+            display: none;
+        }
+        
+        .grid-section h2 {
+            font-family: 'Orbitron', monospace;
+            font-size: 2rem;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 6px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .grid-section.home h2 { color: #00ff88; }
+        .grid-section.away h2 { color: #ff4466; }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(10, 52px);
+            gap: 4px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 16px;
+            border: 3px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 15px 60px rgba(0, 0, 0, 0.6);
+        }
+        
+        .grid-section.home .grid {
+            border-color: rgba(0, 255, 136, 0.3);
+            box-shadow: 0 15px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(0, 255, 136, 0.1);
+        }
+        
+        .grid-section.away .grid {
+            border-color: rgba(255, 68, 102, 0.3);
+            box-shadow: 0 15px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 68, 102, 0.1);
+        }
+        
+        .cell {
+            width: 52px;
+            height: 52px;
+            background: linear-gradient(145deg, #1a1a2e, #0f0f1a);
+            border: 1px solid rgba(100, 100, 120, 0.3);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .cell:hover {
+            border-color: rgba(255, 255, 255, 0.4);
+            transform: scale(1.08);
+            z-index: 10;
+        }
+        
+        /* View Toggle Indicator - Top Left Corner */
+        #view-indicator {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.75rem;
+            padding: 12px 18px;
+            background: rgba(10, 10, 20, 0.95);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #666;
+            z-index: 99;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+        }
+        
+        #view-indicator .key-hint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        #view-indicator .key {
+            background: linear-gradient(145deg, #333, #222);
+            padding: 4px 10px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            font-weight: bold;
+            color: #fff;
+            font-size: 0.7rem;
+        }
+        
+        #view-indicator .current-view {
+            font-weight: bold;
+            font-size: 1rem;
+            letter-spacing: 2px;
+        }
+        
+        #view-indicator.home-view .current-view {
+            color: #00ff88;
+        }
+        
+        #view-indicator.away-view .current-view {
+            color: #ff4466;
+        }
+        
+        #view-indicator.home-view {
+            border-color: rgba(0, 255, 136, 0.3);
+        }
+        
+        #view-indicator.away-view {
+            border-color: rgba(255, 68, 102, 0.3);
+        }
+        
+        /* Quick Cast Indicator - Top Right Corner */
+        #quickcast-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.75rem;
+            padding: 12px 18px;
+            background: rgba(10, 10, 20, 0.95);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #666;
+            z-index: 99;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+        
+        #quickcast-indicator .status {
+            font-weight: bold;
+            font-size: 0.9rem;
+            letter-spacing: 1px;
+        }
+        
+        #quickcast-indicator.quickcast-on .status {
+            color: #00ff88;
+        }
+        
+        #quickcast-indicator.quickcast-off .status {
+            color: #ff4466;
+        }
+        
+        #quickcast-indicator .key-hint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        #quickcast-indicator .key {
+            background: linear-gradient(145deg, #333, #222);
+            padding: 4px 10px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            font-weight: bold;
+            color: #fff;
+            font-size: 0.7rem;
+        }
+        
+        /* Queued attacks panel */
+        #queue-panel {
+            position: fixed;
+            right: 30px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-family: 'Orbitron', monospace;
+            padding: 20px 25px;
+            background: rgba(10, 10, 20, 0.95);
+            border-radius: 12px;
+            border: 2px solid #ff4466;
+            box-shadow: 0 0 25px rgba(255, 68, 102, 0.3);
+            text-align: center;
+            min-width: 180px;
+            z-index: 100;
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #queue-panel.affordable {
+            border-color: #00ff88;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.4);
+        }
+        
+        #queue-panel .queue-count {
+            font-size: 0.9rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #ff4466;
+            margin-bottom: 5px;
+        }
+        
+        #queue-panel.affordable .queue-count {
+            color: #00ff88;
+        }
+        
+        #queue-panel .queue-cost {
+            font-size: 0.7rem;
+            opacity: 0.7;
+            color: #aaa;
+            margin-bottom: 8px;
+        }
+        
+        #queue-panel .queue-cost.affordable {
+            color: #00ff88;
+            opacity: 1;
+        }
+        
+        #queue-panel .queue-cost.unaffordable {
+            color: #ff0000;
+        }
+        
+        #queue-panel .fire-hint {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 0.7rem;
+            margin-top: 5px;
+        }
+        
+        #queue-panel .fire-hint .key {
+            background: linear-gradient(145deg, #ff4466, #cc3355);
+            padding: 5px 12px;
+            border-radius: 5px;
+            color: #fff;
+            font-weight: bold;
+            transition: background 0.3s ease;
+        }
+        
+        #queue-panel.affordable .fire-hint .key {
+            background: linear-gradient(145deg, #00ff88, #00cc66);
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.5);
+        }
+        
+        #queue-panel .clear-hint {
+            margin-top: 8px;
+            font-size: 0.6rem;
+            color: #666;
+            opacity: 0.7;
+        }
+        
+        /* Queued cell indicator on grid */
+        .cell.queued {
+            background: rgba(255, 68, 102, 0.3) !important;
+            border: 2px dashed #ff4466 !important;
+            animation: queuedPulse 0.6s ease infinite alternate;
+        }
+        
+        .cell.queued::after {
+            content: '•';
+            color: #ff4466;
+            font-size: 24px;
+        }
+        
+        @keyframes queuedPulse {
+            from { opacity: 0.6; }
+            to { opacity: 1; }
+        }
+        
+        /* Setup Phase */
+        .cell.setup-hover:hover {
+            background: rgba(0, 255, 136, 0.3);
+            border-color: #00ff88;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.4);
+        }
+        
+        .cell.placing-capital:hover {
+            background: rgba(255, 215, 0, 0.3);
+            border-color: #ffd700;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+        
+        .cell.placing-generator:hover {
+            background: rgba(0, 200, 255, 0.3);
+            border-color: #00c8ff;
+            box-shadow: 0 0 15px rgba(0, 200, 255, 0.4);
+        }
+        
+        .cell.placed {
+            pointer-events: none;
+        }
+        
+        /* Unit Types */
+        .cell.capital {
+            background: radial-gradient(circle, #ffd700 0%, #cc8800 70%, #885500 100%);
+            border: 2px solid #ffee88;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6), inset 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+        
+        .cell.capital::after {
+            content: '★';
+            font-size: 22px;
+            color: #fff;
+            text-shadow: 0 0 10px #000;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        .cell.generator {
+            background: radial-gradient(circle, #00ddff 0%, #0088aa 70%, #004466 100%);
+            border: 2px solid #00ffff;
+            box-shadow: 0 0 15px rgba(0, 221, 255, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.2);
+        }
+        
+        .cell.generator::after {
+            content: '⚡';
+            font-size: 18px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            text-shadow: 0 0 8px #000;
+        }
+        
+        /* Built generators - Purple, less mana gen */
+        .cell.built-generator {
+            background: radial-gradient(circle, #9932cc 0%, #6a1b9a 70%, #4a0072 100%);
+            border: 2px solid #ba55d3;
+            box-shadow: 0 0 15px rgba(153, 50, 204, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.2);
+        }
+        
+        .cell.built-generator::after {
+            content: '⚙';
+            font-size: 18px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            text-shadow: 0 0 8px #000;
+        }
+        
+        .cell.damaged {
+            animation: damagePulse 0.5s ease;
+        }
+        
+        @keyframes damagePulse {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(2) saturate(0) brightness(0.5); }
+        }
+        
+        .cell.destroyed {
+            background: linear-gradient(145deg, #2a1a1a, #1a0a0a) !important;
+            border-color: #442222 !important;
+            box-shadow: none !important;
+            opacity: 0.5;
+        }
+        
+        .cell.destroyed::after {
+            content: '✕' !important;
+            color: #ff4444;
+            font-size: 20px;
+        }
+        
+        /* Attacked cells - can't build here anymore */
+        .cell.attacked {
+            background: linear-gradient(145deg, #1a1a1a, #0a0a0a) !important;
+            border-color: #333 !important;
+            opacity: 0.6;
+        }
+        
+        .cell.attacked::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(
+                45deg,
+                transparent,
+                transparent 3px,
+                rgba(100, 100, 100, 0.2) 3px,
+                rgba(100, 100, 100, 0.2) 6px
+            );
+            border-radius: 6px;
+            pointer-events: none;
+        }
+        
+        /* Critical HP pulse animation */
+        @keyframes criticalPulse {
+            from { opacity: 1; }
+            to { opacity: 0.6; }
+        }
+        
+        /* Shield Effect - Orange transparent overlay */
+        .cell.shielded {
+            position: relative;
+        }
+        
+        .cell.shielded::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 165, 0, 0.5);
+            border-radius: 6px;
+            animation: shieldPulse 0.8s ease infinite alternate;
+            z-index: 5;
+            pointer-events: none;
+        }
+        
+        .cell.shielded::after {
+            z-index: 6;
+        }
+        
+        @keyframes shieldPulse {
+            from { 
+                background: rgba(255, 165, 0, 0.4);
+                box-shadow: inset 0 0 10px rgba(255, 200, 0, 0.3);
+            }
+            to { 
+                background: rgba(255, 165, 0, 0.6);
+                box-shadow: inset 0 0 20px rgba(255, 200, 0, 0.5);
+            }
+        }
+        
+        /* Incoming Attack Indicator */
+        .cell.incoming-attack {
+            animation: incomingPulse 0.3s ease infinite alternate;
+        }
+        
+        .cell.incoming-attack::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border: 2px dashed #ff4444;
+            border-radius: 6px;
+            animation: dangerPulse 0.5s ease infinite;
+        }
+        
+        @keyframes incomingPulse {
+            from { background-color: rgba(255, 0, 0, 0.1); }
+            to { background-color: rgba(255, 0, 0, 0.3); }
+        }
+        
+        @keyframes dangerPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .attack-timer {
+            position: absolute;
+            font-family: 'Orbitron', monospace;
+            font-size: 12px;
+            font-weight: bold;
+            color: #ff4444;
+            text-shadow: 0 0 5px #000, 0 0 10px #000;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 2px 5px;
+            border-radius: 4px;
+        }
+        
+        /* Drag Selection Highlighting */
+        .cell.drag-select-attack {
+            background: rgba(255, 68, 102, 0.5) !important;
+            border-color: #ff4466 !important;
+            box-shadow: 0 0 20px rgba(255, 68, 102, 0.7), inset 0 0 15px rgba(255, 68, 102, 0.4) !important;
+            animation: selectPulseAttack 0.4s ease infinite alternate;
+        }
+        
+        .cell.drag-select-shield {
+            background: rgba(255, 165, 0, 0.5) !important;
+            border-color: #ffa500 !important;
+            box-shadow: 0 0 20px rgba(255, 165, 0, 0.7), inset 0 0 15px rgba(255, 165, 0, 0.4) !important;
+            animation: selectPulseShield 0.4s ease infinite alternate;
+        }
+        
+        .cell.drag-select-build {
+            background: rgba(0, 255, 136, 0.5) !important;
+            border-color: #00ff88 !important;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.7), inset 0 0 15px rgba(0, 255, 136, 0.4) !important;
+            animation: selectPulseBuild 0.4s ease infinite alternate;
+        }
+        
+        @keyframes selectPulseAttack {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); box-shadow: 0 0 30px rgba(255, 68, 102, 0.9), inset 0 0 20px rgba(255, 68, 102, 0.6); }
+        }
+        
+        @keyframes selectPulseShield {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); box-shadow: 0 0 30px rgba(255, 165, 0, 0.9), inset 0 0 20px rgba(255, 165, 0, 0.6); }
+        }
+        
+        @keyframes selectPulseBuild {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); box-shadow: 0 0 30px rgba(0, 255, 136, 0.9), inset 0 0 20px rgba(0, 255, 136, 0.6); }
+        }
+        
+        /* Selection cost preview */
+        #selection-preview {
+            position: fixed;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Orbitron', monospace;
+            font-size: 1.1rem;
+            padding: 12px 25px;
+            background: rgba(10, 10, 20, 0.95);
+            border-radius: 10px;
+            border: 2px solid;
+            z-index: 150;
+            text-align: center;
+            pointer-events: none;
+        }
+        
+        #selection-preview.attack {
+            border-color: #ff4466;
+            color: #ff4466;
+        }
+        
+        #selection-preview.shield {
+            border-color: #ffa500;
+            color: #ffa500;
+        }
+        
+        #selection-preview.build {
+            border-color: #00ff88;
+            color: #00ff88;
+        }
+        
+        #selection-preview.insufficient {
+            color: #ff0000 !important;
+            border-color: #ff0000 !important;
+        }
+        
+        /* Away Grid - Attack View */
+        .away .cell.target:hover {
+            background: rgba(255, 68, 102, 0.3);
+            border-color: #ff4466;
+            cursor: crosshair;
+            box-shadow: 0 0 20px rgba(255, 68, 102, 0.5);
+        }
+        
+        .cell.attack-pending {
+            background: rgba(255, 100, 0, 0.4);
+            border-color: #ff6600;
+        }
+        
+        .cell.attack-pending::after {
+            content: '◎';
+            color: #ff6600;
+            font-size: 20px;
+            animation: targetPulse 0.5s ease infinite alternate;
+        }
+        
+        @keyframes targetPulse {
+            from { opacity: 0.7; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1.1); }
+        }
+        
+        .cell.hit-marker {
+            background: rgba(255, 0, 0, 0.3);
+            border-color: #ff0000;
+        }
+        
+        .cell.hit-marker::after {
+            content: '💥';
+            font-size: 18px;
+        }
+        
+        .cell.miss-marker {
+            background: rgba(100, 100, 100, 0.2);
+        }
+        
+        .cell.miss-marker::after {
+            content: '•';
+            color: #666;
+            font-size: 24px;
+        }
+        
+        .cell.opponent-shield {
+            border: 2px solid rgba(255, 165, 0, 0.7);
+            box-shadow: 0 0 15px rgba(255, 165, 0, 0.5);
+            background: rgba(255, 165, 0, 0.3);
+        }
+        
+        /* Revealed enemy units (when their HP is depleted) */
+        .cell.revealed-capital {
+            background: radial-gradient(circle, rgba(255, 215, 0, 0.6) 0%, rgba(204, 136, 0, 0.4) 70%, rgba(136, 85, 0, 0.3) 100%) !important;
+            border: 2px solid #ffd700 !important;
+            box-shadow: 0 0 25px rgba(255, 215, 0, 0.8) !important;
+            animation: revealedPulse 1s ease infinite alternate;
+        }
+        
+        .cell.revealed-capital::after {
+            content: '★';
+            font-size: 22px;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 0 10px #ffd700;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        .cell.revealed-generator {
+            background: radial-gradient(circle, rgba(0, 221, 255, 0.5) 0%, rgba(0, 136, 170, 0.3) 70%, rgba(0, 68, 102, 0.2) 100%) !important;
+            border: 2px solid #00ffff !important;
+            box-shadow: 0 0 20px rgba(0, 221, 255, 0.6) !important;
+            animation: revealedPulse 1s ease infinite alternate;
+        }
+        
+        .cell.revealed-generator::after {
+            content: '⚡';
+            font-size: 18px;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 0 10px #00ffff;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        .cell.revealed-built-generator {
+            background: radial-gradient(circle, rgba(153, 50, 204, 0.5) 0%, rgba(106, 27, 154, 0.3) 70%, rgba(74, 0, 114, 0.2) 100%) !important;
+            border: 2px solid #ba55d3 !important;
+            box-shadow: 0 0 20px rgba(153, 50, 204, 0.6) !important;
+            animation: revealedPulse 1s ease infinite alternate;
+        }
+        
+        .cell.revealed-built-generator::after {
+            content: '⚙';
+            font-size: 18px;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 0 10px #ba55d3;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        @keyframes revealedPulse {
+            from { opacity: 0.7; transform: scale(1); }
+            to { opacity: 1; transform: scale(1.05); }
+        }
+        
+        /* Flash effect when enemy is revealed */
+        .grid-section.revealed-flash .grid {
+            animation: revealFlash 0.3s ease 3;
+        }
+        
+        @keyframes revealFlash {
+            0%, 100% { box-shadow: 0 15px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 68, 102, 0.1); }
+            50% { box-shadow: 0 15px 60px rgba(0, 0, 0, 0.6), 0 0 80px rgba(255, 215, 0, 0.8); }
+        }
+        
+        /* Exposed state - when our units are revealed to enemy */
+        .grid-section.exposed .grid {
+            border-color: rgba(255, 0, 0, 0.5) !important;
+            box-shadow: 0 15px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 0, 0, 0.3) !important;
+        }
+        
+        .grid-section.exposed h2::after {
+            content: ' [EXPOSED]';
+            color: #ff4444;
+            font-size: 0.7em;
+            animation: exposedBlink 1s ease infinite;
+        }
+        
+        @keyframes exposedBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        /* Stats Panel */
+        #stats-panel {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 40px;
+            background: rgba(10, 10, 20, 0.9);
+            padding: 20px 40px;
+            border-radius: 50px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            z-index: 100;
+        }
+        
+        .stat-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .stat-bar label {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.9rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .bar-container {
+            width: 200px;
+            height: 24px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+        
+        .bar-fill {
+            height: 100%;
+            transition: width 0.3s ease;
+            position: relative;
+        }
+        
+        .bar-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 50%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0.3), transparent);
+        }
+        
+        #mana-fill {
+            background: linear-gradient(90deg, #0066ff, #00ccff, #00ffff);
+            box-shadow: 0 0 20px rgba(0, 200, 255, 0.5);
+        }
+        
+        #health-fill {
+            background: linear-gradient(90deg, #ff0044, #ff4466, #ff6688);
+            box-shadow: 0 0 20px rgba(255, 68, 102, 0.5);
+        }
+        
+        .stat-value {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.85rem;
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #fff;
+            text-shadow: 0 0 5px #000;
+        }
+        
+        /* Action Buttons */
+        #action-panel {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            z-index: 100;
+        }
+        
+        /* Away view: keep shoot button centered */
+        #action-panel.away-view {
+            flex-direction: row;
+            align-items: center;
+        }
+        
+        /* Context-aware action buttons */
+        #action-panel.home-view #btn-shoot {
+            display: none;
+        }
+        
+        #action-panel.away-view #btn-shield,
+        #action-panel.away-view #btn-build {
+            display: none;
+        }
+        
+        /* Queue panel shown as flex when visible (JS removes .hidden class) */
+        #queue-panel:not(.hidden) {
+            display: flex;
+        }
+        
+        .action-btn {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.9rem;
+            padding: 15px 30px;
+            border: 2px solid;
+            border-radius: 10px;
+            background: rgba(10, 10, 20, 0.9);
+            cursor: pointer;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .action-btn .cost {
+            font-size: 0.7rem;
+            opacity: 0.7;
+        }
+        
+        .action-btn.shoot {
+            color: #ff4466;
+            border-color: #ff4466;
+        }
+        
+        .action-btn.shoot:hover {
+            background: rgba(255, 68, 102, 0.2);
+            box-shadow: 0 0 30px rgba(255, 68, 102, 0.4);
+        }
+        
+        .action-btn.shield {
+            color: #ffa500;
+            border-color: #ffa500;
+        }
+        
+        .action-btn.shield:hover {
+            background: rgba(255, 165, 0, 0.2);
+            box-shadow: 0 0 30px rgba(255, 165, 0, 0.4);
+        }
+        
+        .action-btn.build {
+            color: #00ff88;
+            border-color: #00ff88;
+        }
+        
+        .action-btn.build:hover {
+            background: rgba(0, 255, 136, 0.2);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.4);
+        }
+        
+        .action-btn.active {
+            transform: scale(1.1);
+        }
+        
+        .action-btn.disabled {
+            opacity: 0.4;
+            pointer-events: none;
+        }
+        
+        /* Setup Instructions */
+        #setup-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 20, 0.95);
+            padding: 15px 30px;
+            border-radius: 12px;
+            border: 2px solid #00ff88;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+            text-align: center;
+            z-index: 100;
+            max-width: 400px;
+        }
+        
+        #setup-panel h3 {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+            color: #00ff88;
+        }
+        
+        #setup-panel p {
+            font-size: 0.9rem;
+            color: #aaa;
+            margin: 0;
+        }
+        
+        #setup-status {
+            margin-top: 10px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.95rem;
+        }
+        
+        .placing-capital-text { color: #ffd700; }
+        .placing-generator-text { color: #00c8ff; }
+        
+        /* Notifications */
+        #notifications {
+            position: fixed;
+            top: 100px;
+            right: 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 200;
+            max-width: 300px;
+        }
+        
+        .notification {
+            padding: 15px 25px;
+            border-radius: 10px;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1rem;
+            font-weight: 500;
+            animation: slideIn 0.3s ease, fadeOut 0.5s ease 2.5s forwards;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateX(100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        @keyframes fadeOut {
+            to { opacity: 0; transform: translateX(50px); }
+        }
+        
+        .notification.hit {
+            background: linear-gradient(135deg, rgba(255, 100, 0, 0.9), rgba(255, 50, 0, 0.9));
+            border: 1px solid #ff6600;
+        }
+        
+        .notification.miss {
+            background: linear-gradient(135deg, rgba(100, 100, 100, 0.9), rgba(60, 60, 60, 0.9));
+            border: 1px solid #666;
+        }
+        
+        .notification.destroyed {
+            background: linear-gradient(135deg, rgba(255, 0, 50, 0.9), rgba(200, 0, 30, 0.9));
+            border: 1px solid #ff0044;
+        }
+        
+        .notification.blocked {
+            background: linear-gradient(135deg, rgba(0, 200, 255, 0.9), rgba(0, 150, 200, 0.9));
+            border: 1px solid #00ccff;
+        }
+        
+        .notification.warning {
+            background: linear-gradient(135deg, rgba(255, 200, 0, 0.9), rgba(200, 150, 0, 0.9));
+            border: 1px solid #ffcc00;
+            color: #000;
+        }
+        
+        .notification.error {
+            background: linear-gradient(135deg, rgba(200, 0, 0, 0.9), rgba(150, 0, 0, 0.9));
+            border: 1px solid #cc0000;
+        }
+        
+        /* Game Over Overlay */
+        #game-over {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            backdrop-filter: blur(10px);
+        }
+        
+        #game-over .content {
+            text-align: center;
+            padding: 60px;
+        }
+        
+        #game-over h1 {
+            font-family: 'Orbitron', monospace;
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+        
+        #game-over.victory h1 {
+            color: #00ff88;
+            text-shadow: 0 0 50px rgba(0, 255, 136, 0.8);
+        }
+        
+        #game-over.defeat h1 {
+            color: #ff4466;
+            text-shadow: 0 0 50px rgba(255, 68, 102, 0.8);
+        }
+        
+        #game-over p {
+            font-size: 1.5rem;
+            color: #aaa;
+            margin-bottom: 40px;
+        }
+        
+        #game-over button {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.2rem;
+            padding: 18px 50px;
+            background: linear-gradient(135deg, #00ffff, #0088aa);
+            border: none;
+            border-radius: 50px;
+            color: #000;
+            cursor: pointer;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            transition: all 0.3s ease;
+        }
+        
+        #game-over button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 50px rgba(0, 255, 255, 0.7);
+        }
+        
+        /* Mana Rate Indicator */
+        #mana-rate {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.75rem;
+            color: #00ccff;
+            margin-left: 10px;
+        }
+        
+        /* Building indicator */
+        .cell.building {
+            background: rgba(0, 255, 136, 0.2);
+            border: 2px dashed #00ff88;
+            animation: buildingPulse 1s ease infinite;
+        }
+        
+        .cell.building::after {
+            content: '🔧';
+            font-size: 16px;
+            animation: buildingSpin 2s linear infinite;
+        }
+        
+        @keyframes buildingPulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+        
+        @keyframes buildingSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Join Overlay -->
+    <div id="overlay">
+        <div class="overlay-content">
+            <h1>Lightyear</h1>
+            <p>Real-time tactical warfare on a hidden grid</p>
+            <button id="join-btn">ENTER BATTLE</button>
+            <p id="status-message"></p>
+        </div>
+    </div>
+    
+    <!-- Stats Panel -->
+    <div id="stats-panel" class="hidden">
+        <div class="stat-bar">
+            <label style="color: #ff4466;">HP</label>
+            <div class="bar-container">
+                <div id="health-fill" class="bar-fill" style="width: 100%;"></div>
+                <span id="health-value" class="stat-value">500/500</span>
+            </div>
+        </div>
+        <div class="stat-bar">
+            <label style="color: #00ccff;">MANA</label>
+            <div class="bar-container">
+                <div id="mana-fill" class="bar-fill" style="width: 10%;"></div>
+                <span id="mana-value" class="stat-value">1000/10000</span>
+            </div>
+            <span id="mana-rate">+150/s</span>
+        </div>
+    </div>
+    
+    <!-- Notifications -->
+    <div id="notifications"></div>
+    
+    <!-- View Toggle Indicator -->
+    <div id="view-indicator" class="hidden home-view">
+        <span class="current-view">HOME</span>
+        <div class="key-hint">
+            <span class="key">SHIFT</span>
+            <span>to switch</span>
+        </div>
+    </div>
+    
+    <!-- Quick Cast Indicator -->
+    <div id="quickcast-indicator" class="hidden quickcast-on">
+        <span class="status">QUICK CAST: ON</span>
+        <div class="key-hint">
+            <span class="key">Q</span>
+            <span>to toggle</span>
+        </div>
+    </div>
+    
+    <!-- Queue Panel (shown when quick cast is off) -->
+    <!-- Main Game Container -->
+    <div id="game-container" class="hidden">
+        <div class="grid-section home" id="home-section">
+            <h2>⛨ HOME FIELD <span style="font-size: 0.6em; opacity: 0.6;">DEFEND</span></h2>
+            <div id="home-grid" class="grid"></div>
+        </div>
+        <div class="grid-section away hidden-view" id="away-section">
+            <h2>⚔ AWAY FIELD <span style="font-size: 0.6em; opacity: 0.6;">ATTACK</span></h2>
+            <div id="away-grid" class="grid"></div>
+        </div>
+    </div>
+    
+    <!-- Setup Panel -->
+    <div id="setup-panel" class="hidden">
+        <h3>DEPLOYMENT PHASE</h3>
+        <p>Click cells on your HOME FIELD to place units</p>
+        <p id="setup-status" class="placing-capital-text">Place your CAPITAL (1 remaining)</p>
+    </div>
+    
+    <!-- Action Panel -->
+    <div id="action-panel" class="hidden">
+        <button class="action-btn shoot" id="btn-shoot">
+            SHOOT
+            <span class="cost">-- Mana/cell • --s delay</span>
+        </button>
+        <button class="action-btn shield active" id="btn-shield">
+            SHIELD
+            <span class="cost">-- Mana/cell • --s duration</span>
+        </button>
+        <button class="action-btn build" id="btn-build">
+            BUILD GEN
+            <span class="cost">-- Mana/cell • --s delay</span>
+        </button>
+    </div>
+    
+    <!-- Queue Panel (right side of grid) -->
+    <div id="queue-panel" class="hidden">
+        <div class="queue-count">0 SHOTS QUEUED</div>
+        <div class="queue-cost affordable">0 / 10000 Mana</div>
+        <div class="fire-hint">
+            <span class="key">E</span>
+            <span>to fire all</span>
+        </div>
+        <div class="clear-hint">ESC to clear queue</div>
+    </div>
+    
+    <!-- Selection Preview -->
+    <div id="selection-preview" class="hidden"></div>
+    
+    <!-- Game Over Overlay -->
+    <div id="game-over" class="hidden">
+        <div class="content">
+            <h1 id="game-over-title">VICTORY</h1>
+            <p id="game-over-message">You destroyed the enemy Capital!</p>
+            <button onclick="location.reload()">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        
+        // Game State
+        let gamePhase = 'lobby'; // 'lobby', 'setup', 'combat'
+        let myUnits = [];
+        let placedUnits = [];
+        let pendingAttacks = [];
+        let incomingAttacks = [];
+        let activeShields = [];
+        let currentAction = 'shoot';
+        let mana = 1000;
+        let maxMana = 10000;
+        let health = 500;
+        let maxHealth = 500;
+        let currentView = 'home'; // 'home' or 'away'
+        
+        // Setup state
+        let capitalsToPlace = 1;
+        let generatorsToPlace = 4;
+        
+        // Game config (received from server)
+        let gameConfig = null;
+        
+        // Track built generators locally
+        let builtGeneratorPositions = [];
+        let buildingPositions = [];
+        let attackedCells = [];  // Cells that have been attacked (disabled for building)
+        let revealedEnemyUnits = [];  // Enemy units visible after their HP depleted
+        let isRevealed = false;  // True if our units are revealed to enemy
+        
+        // Quick cast state
+        let quickCastOn = true;  // When true, attacks fire immediately
+        let queuedAttacks = [];  // Positions queued for attack when quick cast is off
+        
+        // DOM Elements
+        const overlay = document.getElementById('overlay');
+        const joinBtn = document.getElementById('join-btn');
+        const statusMessage = document.getElementById('status-message');
+        const gameContainer = document.getElementById('game-container');
+        const statsPanel = document.getElementById('stats-panel');
+        const setupPanel = document.getElementById('setup-panel');
+        const actionPanel = document.getElementById('action-panel');
+        const homeGrid = document.getElementById('home-grid');
+        const awayGrid = document.getElementById('away-grid');
+        const notifications = document.getElementById('notifications');
+        const gameOverOverlay = document.getElementById('game-over');
+        const homeSection = document.getElementById('home-section');
+        const awaySection = document.getElementById('away-section');
+        const viewIndicator = document.getElementById('view-indicator');
+        const quickcastIndicator = document.getElementById('quickcast-indicator');
+        const queuePanel = document.getElementById('queue-panel');
+        
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            if (gamePhase !== 'combat') return;
+            
+            // Shift - Toggle view
+            if (e.key === 'Shift') {
+                toggleView();
+            }
+            
+            // Q - Toggle quick cast (only on Away view)
+            if ((e.key === 'q' || e.key === 'Q') && currentView === 'away') {
+                toggleQuickCast();
+            }
+            
+            // E - Fire queued attacks (only when quick cast is off)
+            if ((e.key === 'e' || e.key === 'E') && currentView === 'away' && !quickCastOn) {
+                fireQueuedAttacks();
+            }
+            
+            // ESC - Clear queue
+            if (e.key === 'Escape' && !quickCastOn) {
+                clearQueue();
+            }
+        });
+        
+        function toggleView() {
+            if (currentView === 'home') {
+                currentView = 'away';
+                homeSection.classList.add('hidden-view');
+                awaySection.classList.remove('hidden-view');
+                viewIndicator.classList.remove('home-view');
+                viewIndicator.classList.add('away-view');
+                viewIndicator.querySelector('.current-view').textContent = 'AWAY';
+                // Update action panel context
+                actionPanel.classList.remove('home-view');
+                actionPanel.classList.add('away-view');
+                // Auto-select shoot when switching to away
+                currentAction = 'shoot';
+                document.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('active'));
+                document.getElementById('btn-shoot').classList.add('active');
+                // Show quick cast indicator on Away view
+                quickcastIndicator.classList.remove('hidden');
+                if (!quickCastOn) {
+                    queuePanel.classList.remove('hidden');
+                }
+            } else {
+                currentView = 'home';
+                awaySection.classList.add('hidden-view');
+                homeSection.classList.remove('hidden-view');
+                viewIndicator.classList.remove('away-view');
+                viewIndicator.classList.add('home-view');
+                viewIndicator.querySelector('.current-view').textContent = 'HOME';
+                // Update action panel context
+                actionPanel.classList.remove('away-view');
+                actionPanel.classList.add('home-view');
+                // Auto-select shield when switching to home
+                currentAction = 'shield';
+                document.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('active'));
+                document.getElementById('btn-shield').classList.add('active');
+                // Hide quick cast indicator on Home view
+                quickcastIndicator.classList.add('hidden');
+                queuePanel.classList.add('hidden');
+            }
+        }
+        
+        // Quick cast functions
+        function toggleQuickCast() {
+            quickCastOn = !quickCastOn;
+            
+            if (quickCastOn) {
+                quickcastIndicator.classList.remove('quickcast-off');
+                quickcastIndicator.classList.add('quickcast-on');
+                quickcastIndicator.querySelector('.status').textContent = 'QUICK CAST: ON';
+                queuePanel.classList.add('hidden');
+                clearQueue();  // Clear any pending queue
+            } else {
+                quickcastIndicator.classList.remove('quickcast-on');
+                quickcastIndicator.classList.add('quickcast-off');
+                quickcastIndicator.querySelector('.status').textContent = 'QUICK CAST: OFF';
+                queuePanel.classList.remove('hidden');
+                updateQueuePanel();
+            }
+        }
+        
+        function addToQueue(pos) {
+            // Don't add duplicates
+            if (queuedAttacks.includes(pos)) return;
+            
+            queuedAttacks.push(pos);
+            updateQueuePanel();
+            renderAwayGrid();
+        }
+        
+        function removeFromQueue(pos) {
+            queuedAttacks = queuedAttacks.filter(p => p !== pos);
+            updateQueuePanel();
+            renderAwayGrid();
+        }
+        
+        function clearQueue() {
+            queuedAttacks = [];
+            updateQueuePanel();
+            renderAwayGrid();
+        }
+        
+        function updateQueuePanel() {
+            const count = queuedAttacks.length;
+            const costPerShot = getActionCost('shoot');
+            const totalCost = count * costPerShot;
+            const canAfford = count > 0 && mana >= totalCost;
+            
+            queuePanel.querySelector('.queue-count').textContent = 
+                `${count} shot${count !== 1 ? 's' : ''} queued`;
+            
+            const costEl = queuePanel.querySelector('.queue-cost');
+            costEl.textContent = `${totalCost} / ${Math.floor(mana)} Mana`;
+            costEl.classList.remove('affordable', 'unaffordable');
+            costEl.classList.add(canAfford ? 'affordable' : 'unaffordable');
+            
+            // Update panel border color based on affordability
+            if (canAfford) {
+                queuePanel.classList.add('affordable');
+            } else {
+                queuePanel.classList.remove('affordable');
+            }
+        }
+        
+        function fireQueuedAttacks() {
+            if (queuedAttacks.length === 0) {
+                showNotification('No attacks queued!', 'warning');
+                return;
+            }
+            
+            const costPerShot = getActionCost('shoot');
+            const totalCost = queuedAttacks.length * costPerShot;
+            
+            if (mana < totalCost) {
+                showNotification('Not enough mana!', 'error');
+                return;
+            }
+            
+            // Fire all queued attacks
+            queuedAttacks.forEach(pos => {
+                socket.emit('shoot', { pos });
+            });
+            
+            showNotification(`Fired ${queuedAttacks.length} shots!`, 'hit');
+            clearQueue();
+        }
+        
+        // Drag selection state
+        let isDragging = false;
+        let dragStartPos = null;
+        let dragCurrentPos = null;
+        let dragGrid = null; // 'home' or 'away'
+        let selectedCells = [];
+        const selectionPreview = document.getElementById('selection-preview');
+        
+        // Initialize grids
+        function createGrid(container, isHome) {
+            container.innerHTML = '';
+            for (let i = 0; i < 100; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.pos = i;
+                
+                if (!isHome) {
+                    cell.classList.add('target');
+                }
+                
+                // Mouse events for drag selection
+                cell.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    handleDragStart(i, isHome ? 'home' : 'away');
+                });
+                
+                cell.addEventListener('mouseenter', () => {
+                    if (isDragging) {
+                        handleDragMove(i);
+                    }
+                });
+                
+                // Touch events for mobile
+                cell.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    handleDragStart(i, isHome ? 'home' : 'away');
+                }, { passive: false });
+                
+                cell.addEventListener('touchmove', (e) => {
+                    if (!isDragging) return;
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    const element = document.elementFromPoint(touch.clientX, touch.clientY);
+                    if (element && element.dataset.pos !== undefined) {
+                        handleDragMove(parseInt(element.dataset.pos));
+                    }
+                }, { passive: false });
+                
+                container.appendChild(cell);
+            }
+        }
+        
+        // Global mouse up handler
+        document.addEventListener('mouseup', () => {
+            if (isDragging) {
+                handleDragEnd();
+            }
+        });
+        
+        // Global touch end handler
+        document.addEventListener('touchend', () => {
+            if (isDragging) {
+                handleDragEnd();
+            }
+        });
+        
+        // Prevent context menu on grids
+        homeGrid.addEventListener('contextmenu', (e) => e.preventDefault());
+        awayGrid.addEventListener('contextmenu', (e) => e.preventDefault());
+        
+        createGrid(homeGrid, true);
+        createGrid(awayGrid, false);
+        
+        // Drag selection functions
+        function handleDragStart(pos, grid) {
+            // During setup, use simple click for placement
+            if (gamePhase === 'setup' && grid === 'home') {
+                handleSetupClick(pos);
+                return;
+            }
+            
+            if (gamePhase !== 'combat') return;
+            
+            // Check if action matches grid
+            if (grid === 'away' && currentAction !== 'shoot') return;
+            if (grid === 'home' && currentAction === 'shoot') return;
+            
+            // If quick cast is off and clicking a queued cell, remove it from queue
+            if (grid === 'away' && !quickCastOn && queuedAttacks.includes(pos)) {
+                removeFromQueue(pos);
+                return;
+            }
+            
+            isDragging = true;
+            dragStartPos = pos;
+            dragCurrentPos = pos;
+            dragGrid = grid;
+            
+            updateDragSelection();
+        }
+        
+        function handleDragMove(pos) {
+            if (!isDragging) return;
+            dragCurrentPos = pos;
+            updateDragSelection();
+        }
+        
+        function handleDragEnd() {
+            if (!isDragging) return;
+            
+            // Execute action on all selected cells
+            executeSelectionAction();
+            
+            // Clear selection
+            clearDragSelection();
+            isDragging = false;
+            dragStartPos = null;
+            dragCurrentPos = null;
+            dragGrid = null;
+            selectedCells = [];
+            selectionPreview.classList.add('hidden');
+        }
+        
+        function updateDragSelection() {
+            // Clear previous selection highlights
+            clearDragSelection();
+            
+            // Calculate rectangle from start to current
+            const startRow = Math.floor(dragStartPos / 10);
+            const startCol = dragStartPos % 10;
+            const currentRow = Math.floor(dragCurrentPos / 10);
+            const currentCol = dragCurrentPos % 10;
+            
+            const minRow = Math.min(startRow, currentRow);
+            const maxRow = Math.max(startRow, currentRow);
+            const minCol = Math.min(startCol, currentCol);
+            const maxCol = Math.max(startCol, currentCol);
+            
+            selectedCells = [];
+            
+            // Select all cells in rectangle
+            for (let row = minRow; row <= maxRow; row++) {
+                for (let col = minCol; col <= maxCol; col++) {
+                    const pos = row * 10 + col;
+                    selectedCells.push(pos);
+                }
+            }
+            
+            // Apply highlight class
+            const grid = dragGrid === 'home' ? homeGrid : awayGrid;
+            const selectClass = currentAction === 'shoot' ? 'drag-select-attack' : 
+                               currentAction === 'shield' ? 'drag-select-shield' : 'drag-select-build';
+            
+            selectedCells.forEach(pos => {
+                const cell = grid.querySelector(`[data-pos="${pos}"]`);
+                if (cell) cell.classList.add(selectClass);
+            });
+            
+            // Update cost preview
+            updateSelectionPreview();
+        }
+        
+        function clearDragSelection() {
+            document.querySelectorAll('.drag-select-attack, .drag-select-shield, .drag-select-build').forEach(cell => {
+                cell.classList.remove('drag-select-attack', 'drag-select-shield', 'drag-select-build');
+            });
+        }
+        
+        function getActionCost(action) {
+            if (!gameConfig) {
+                // Fallback defaults if config not loaded
+                return action === 'shoot' ? 200 : action === 'shield' ? 55 : 100;
+            }
+            if (action === 'shoot') return gameConfig.actions.shoot.cost;
+            if (action === 'shield') return gameConfig.actions.shield.cost;
+            if (action === 'build') return gameConfig.actions.build.cost;
+            return 0;
+        }
+        
+        function updateSelectionPreview() {
+            const count = selectedCells.length;
+            let costPerCell = getActionCost(currentAction);
+            let actionName = '';
+            let actionClass = '';
+            
+            if (currentAction === 'shoot') {
+                actionName = 'SHOOT';
+                actionClass = 'attack';
+            } else if (currentAction === 'shield') {
+                actionName = 'SHIELD';
+                actionClass = 'shield';
+            } else if (currentAction === 'build') {
+                actionName = 'BUILD';
+                actionClass = 'build';
+            }
+            
+            const totalCost = count * costPerCell;
+            const canAfford = mana >= totalCost;
+            
+            selectionPreview.className = actionClass + (canAfford ? '' : ' insufficient');
+            selectionPreview.classList.remove('hidden');
+            selectionPreview.innerHTML = `${actionName} ${count} cell${count > 1 ? 's' : ''}<br><span style="font-size: 0.9em;">${totalCost} Mana ${canAfford ? '✓' : '(NOT ENOUGH)'}</span>`;
+        }
+        
+        function executeSelectionAction() {
+            if (selectedCells.length === 0) return;
+            
+            // If shooting with quick cast OFF, add to queue instead of firing
+            if (currentAction === 'shoot' && !quickCastOn) {
+                selectedCells.forEach(pos => {
+                    addToQueue(pos);
+                });
+                return;
+            }
+            
+            const costPerCell = getActionCost(currentAction);
+            const totalCost = selectedCells.length * costPerCell;
+            
+            if (mana < totalCost) {
+                showNotification('Not enough mana!', 'error');
+                return;
+            }
+            
+            // Execute action for each selected cell
+            selectedCells.forEach(pos => {
+                if (currentAction === 'shoot') {
+                    socket.emit('shoot', { pos });
+                } else if (currentAction === 'shield') {
+                    socket.emit('shield', { pos });
+                } else if (currentAction === 'build') {
+                    socket.emit('buildGenerator', { pos });
+                }
+            });
+        }
+        
+        // Setup phase click handler (separate from drag)
+        function handleSetupClick(pos) {
+            if (gamePhase !== 'setup') return;
+            
+            // Check if already placed
+            if (placedUnits.some(u => u.pos === pos)) return;
+            
+            if (capitalsToPlace > 0) {
+                placedUnits.push({ type: 'capital', pos });
+                capitalsToPlace--;
+                
+                const cell = homeGrid.querySelector(`[data-pos="${pos}"]`);
+                cell.classList.add('capital', 'placed');
+                cell.classList.remove('placing-capital');
+                
+                if (capitalsToPlace === 0) {
+                    // Switch to generator placement
+                    homeGrid.querySelectorAll('.cell:not(.placed)').forEach(c => {
+                        c.classList.remove('placing-capital');
+                        c.classList.add('placing-generator');
+                    });
+                    document.getElementById('setup-status').textContent = 
+                        `Place your GENERATORS (${generatorsToPlace} remaining)`;
+                    document.getElementById('setup-status').className = 'placing-generator-text';
+                }
+            } else if (generatorsToPlace > 0) {
+                placedUnits.push({ type: 'generator', pos });
+                generatorsToPlace--;
+                
+                const cell = homeGrid.querySelector(`[data-pos="${pos}"]`);
+                cell.classList.add('generator', 'placed');
+                
+                document.getElementById('setup-status').textContent = 
+                    generatorsToPlace > 0 
+                        ? `Place your GENERATORS (${generatorsToPlace} remaining)`
+                        : 'All units placed! Waiting for opponent...';
+                
+                if (generatorsToPlace === 0) {
+                    document.getElementById('setup-status').style.color = '#00ff88';
+                    socket.emit('placeUnits', placedUnits);
+                    
+                    // Remove hover effects
+                    homeGrid.querySelectorAll('.cell').forEach(c => {
+                        c.classList.remove('placing-generator', 'setup-hover');
+                    });
+                }
+            }
+        }
+        
+        // Join game
+        joinBtn.addEventListener('click', () => {
+            socket.emit('joinGame');
+            joinBtn.disabled = true;
+            joinBtn.textContent = 'CONNECTING...';
+        });
+        
+        // Socket events
+        socket.on('joined', (data) => {
+            console.log('Joined event received:', data);
+            statusMessage.textContent = `Connected as Player ${data.playerNumber}`;
+            
+            // Store game config from server
+            if (data.config) {
+                gameConfig = data.config;
+                console.log('Config received:', gameConfig);
+                applyGameConfig();
+            } else {
+                console.warn('No config received from server!');
+            }
+        });
+        
+        // Apply game config to UI elements
+        function applyGameConfig() {
+            if (!gameConfig) {
+                console.warn('applyGameConfig called but gameConfig is null');
+                return;
+            }
+            
+            console.log('Applying game config...');
+            
+            // Update setup state from config
+            capitalsToPlace = gameConfig.startingUnits.capitals;
+            generatorsToPlace = gameConfig.startingUnits.generators;
+            
+            // Update action button costs and delays
+            const shootBtn = document.getElementById('btn-shoot');
+            const shieldBtn = document.getElementById('btn-shield');
+            const buildBtn = document.getElementById('btn-build');
+            
+            console.log('Buttons found:', { shootBtn, shieldBtn, buildBtn });
+            
+            const shootCost = gameConfig.actions.shoot.cost;
+            const shootDelay = (gameConfig.actions.shoot.delay / 1000).toFixed(0);
+            const shieldCost = gameConfig.actions.shield.cost;
+            const shieldDuration = (gameConfig.actions.shield.duration / 1000).toFixed(0);
+            const buildCost = gameConfig.actions.build.cost;
+            const buildDelay = (gameConfig.actions.build.delay / 1000).toFixed(0);
+            
+            console.log('Costs:', { shootCost, shieldCost, buildCost });
+            console.log('Times:', { shootDelay, shieldDuration, buildDelay });
+            
+            const shootCostEl = shootBtn.querySelector('.cost');
+            const shieldCostEl = shieldBtn.querySelector('.cost');
+            const buildCostEl = buildBtn.querySelector('.cost');
+            
+            console.log('Cost elements found:', { shootCostEl, shieldCostEl, buildCostEl });
+            
+            if (shootCostEl) shootCostEl.textContent = `${shootCost} Mana/cell • ${shootDelay}s delay`;
+            if (shieldCostEl) shieldCostEl.textContent = `${shieldCost} Mana/cell • ${shieldDuration}s duration`;
+            if (buildCostEl) buildCostEl.textContent = `${buildCost} Mana/cell • ${buildDelay}s delay`;
+            
+            // Update mana display
+            maxMana = gameConfig.resources.maxMana;
+            mana = gameConfig.resources.startingMana;
+            updateManaBar();
+            
+            // Update health display
+            maxHealth = gameConfig.resources.startingHealth;
+            health = gameConfig.resources.startingHealth;
+            updateHealthBar();
+            
+            console.log('Game config applied successfully!');
+            console.log(`HP drain per attack: ${gameConfig.resources.hpDrainPerAttack}`);
+        }
+        
+        socket.on('waiting', (data) => {
+            statusMessage.textContent = data.message;
+        });
+        
+        socket.on('startSetup', (data) => {
+            gamePhase = 'setup';
+            overlay.classList.add('hidden');
+            gameContainer.classList.remove('hidden');
+            setupPanel.classList.remove('hidden');
+            
+            // During setup, only show home grid
+            homeSection.classList.remove('hidden-view');
+            awaySection.classList.add('hidden-view');
+            
+            // Add setup hover classes to home grid
+            homeGrid.querySelectorAll('.cell').forEach(cell => {
+                cell.classList.add('setup-hover', 'placing-capital');
+            });
+            
+            showNotification('Place your Capital and 4 Generators!', 'warning');
+        });
+        
+        socket.on('setupConfirmed', (data) => {
+            document.getElementById('setup-status').textContent = data.message;
+            document.getElementById('setup-status').style.color = '#00ff88';
+        });
+        
+        socket.on('startCombat', (data) => {
+            gamePhase = 'combat';
+            setupPanel.classList.add('hidden');
+            statsPanel.classList.remove('hidden');
+            actionPanel.classList.remove('hidden');
+            actionPanel.classList.add('home-view');  // Start on home view
+            viewIndicator.classList.remove('hidden');
+            
+            // Start on home view with shield selected
+            currentView = 'home';
+            currentAction = 'shield';
+            homeSection.classList.remove('hidden-view');
+            awaySection.classList.add('hidden-view');
+            document.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('btn-shield').classList.add('active');
+            
+            // Remove setup classes (including 'placed' to re-enable clicking on units)
+            homeGrid.querySelectorAll('.cell').forEach(cell => {
+                cell.classList.remove('setup-hover', 'placing-capital', 'placing-generator', 'placed');
+            });
+            
+            showNotification('COMBAT BEGINS! Press SHIFT to toggle views', 'warning');
+        });
+        
+        socket.on('yourUnits', (data) => {
+            myUnits = data.units;
+            renderHomeGrid();
+        });
+        
+        socket.on('manaUpdate', (data) => {
+            mana = data.mana;
+            maxMana = data.maxMana;
+            updateManaBar();
+            if (data.manaRate !== undefined) {
+                document.getElementById('mana-rate').textContent = `+${data.manaRate.toFixed(1)}/s`;
+            }
+            // Update queue panel in real-time if visible
+            if (currentView === 'away' && !quickCastOn && queuedAttacks.length > 0) {
+                updateQueuePanel();
+            }
+        });
+        
+        socket.on('attackLaunched', (data) => {
+            pendingAttacks.push(data);
+            renderAwayGrid();
+        });
+        
+        socket.on('attackResult', (data) => {
+            pendingAttacks = pendingAttacks.filter(a => a.pos !== data.pos);
+            
+            const cell = awayGrid.querySelector(`[data-pos="${data.pos}"]`);
+            cell.classList.remove('attack-pending');
+            
+            if (data.result === 'hit') {
+                cell.classList.add('hit-marker');
+                showNotification(`HIT at (${data.pos % 10}, ${Math.floor(data.pos / 10)})!`, 'hit');
+            } else if (data.result === 'miss') {
+                cell.classList.add('miss-marker');
+                showNotification(`Miss at (${data.pos % 10}, ${Math.floor(data.pos / 10)})`, 'miss');
+            } else if (data.result === 'destroyed') {
+                cell.classList.add('hit-marker');
+                showNotification(`DESTROYED ${data.unitType.toUpperCase()}!`, 'destroyed');
+                
+                // Remove from revealed units if it was visible
+                revealedEnemyUnits = revealedEnemyUnits.filter(u => u.pos !== data.pos);
+                renderAwayGrid();
+            } else if (data.result === 'blocked') {
+                showNotification(`Attack blocked by shield!`, 'blocked');
+            }
+        });
+        
+        socket.on('incomingAttack', (data) => {
+            incomingAttacks.push(data);
+            renderHomeGrid();
+            startAttackTimer(data);
+        });
+        
+        socket.on('attackLanded', (data) => {
+            incomingAttacks = incomingAttacks.filter(a => a.pos !== data.pos);
+            cleanupTimerForPosition(data.pos);
+            renderHomeGrid();
+        });
+        
+        socket.on('unitDamaged', (data) => {
+            const unit = myUnits.find(u => u.pos === data.pos);
+            if (unit) {
+                unit.health = data.health;
+                const cell = homeGrid.querySelector(`[data-pos="${data.pos}"]`);
+                cell.classList.add('damaged');
+                setTimeout(() => cell.classList.remove('damaged'), 500);
+                
+                // Update health display
+                updateHealthFromUnits();
+            }
+            showNotification(`Your ${data.type} was hit! (${data.health} HP left)`, 'warning');
+        });
+        
+        socket.on('unitDestroyed', (data) => {
+            const unit = myUnits.find(u => u.pos === data.pos);
+            if (unit) unit.health = 0;
+            
+            // Remove built generator if destroyed
+            if (data.type === 'builtGenerator') {
+                builtGeneratorPositions = builtGeneratorPositions.filter(p => p !== data.pos);
+            }
+            
+            renderHomeGrid();
+            updateHealthFromUnits();
+            showNotification(`Your ${data.type === 'builtGenerator' ? 'Built Generator' : data.type} was DESTROYED!`, 'destroyed');
+        });
+        
+        socket.on('shieldActivated', (data) => {
+            activeShields.push(data);
+            renderHomeGrid();
+            
+            setTimeout(() => {
+                activeShields = activeShields.filter(s => s.pos !== data.pos);
+                renderHomeGrid();
+            }, data.duration);
+        });
+        
+        socket.on('shieldExpired', (data) => {
+            activeShields = activeShields.filter(s => s.pos !== data.pos);
+            renderHomeGrid();
+        });
+        
+        socket.on('shieldHit', (data) => {
+            showNotification('Shield absorbed an attack!', 'blocked');
+        });
+        
+        socket.on('opponentShield', (data) => {
+            const cell = awayGrid.querySelector(`[data-pos="${data.pos}"]`);
+            cell.classList.add('opponent-shield');
+            
+            setTimeout(() => {
+                cell.classList.remove('opponent-shield');
+            }, data.duration);
+        });
+        
+        socket.on('buildingGenerator', (data) => {
+            buildingPositions.push(data.pos);
+            renderHomeGrid();
+        });
+        
+        socket.on('generatorBuilt', (data) => {
+            // Remove from building, add to built
+            buildingPositions = buildingPositions.filter(p => p !== data.pos);
+            builtGeneratorPositions.push(data.pos);
+            renderHomeGrid();
+            const manaGen = gameConfig ? gameConfig.units.builtGenerator.manaGen : 15;
+            showNotification(`New Generator online! (+${manaGen}/s)`, 'blocked');
+        });
+        
+        // Track cells that have been attacked (disabled for building)
+        socket.on('cellAttacked', (data) => {
+            if (!attackedCells.includes(data.pos)) {
+                attackedCells.push(data.pos);
+            }
+            renderHomeGrid();
+        });
+        
+        // HP update from server
+        socket.on('healthUpdate', (data) => {
+            health = data.health;
+            maxHealth = data.maxHealth;
+            updateHealthBar();
+            
+            if (data.health < maxHealth * 0.3 && data.health > 0) {
+                showNotification(`WARNING: HP Critical! (${data.health}/${data.maxHealth})`, 'error');
+            }
+        });
+        
+        // Enemy HP depleted - we can now see their units!
+        socket.on('enemyRevealed', (data) => {
+            revealedEnemyUnits = data.units;
+            renderAwayGrid();
+            showNotification(data.message, 'destroyed');
+            
+            // Flash the away grid to draw attention
+            awaySection.classList.add('revealed-flash');
+            setTimeout(() => awaySection.classList.remove('revealed-flash'), 2000);
+        });
+        
+        // Our HP depleted - enemy can see our units!
+        socket.on('youAreRevealed', (data) => {
+            isRevealed = true;
+            showNotification(data.message, 'error');
+            
+            // Visual indicator that we're exposed
+            homeSection.classList.add('exposed');
+        });
+        
+        socket.on('gameOver', (data) => {
+            gameOverOverlay.classList.remove('hidden');
+            gameOverOverlay.classList.add(data.winner ? 'victory' : 'defeat');
+            document.getElementById('game-over-title').textContent = data.winner ? 'VICTORY' : 'DEFEAT';
+            document.getElementById('game-over-message').textContent = data.message;
+        });
+        
+        socket.on('opponentDisconnected', (data) => {
+            showNotification(data.message, 'warning');
+        });
+        
+        socket.on('error', (data) => {
+            showNotification(data.message, 'error');
+        });
+        
+        // Action buttons
+        document.getElementById('btn-shoot').addEventListener('click', () => {
+            setAction('shoot');
+            // Switch to away view for shooting
+            if (currentView !== 'away' && gamePhase === 'combat') {
+                toggleView();
+            }
+        });
+        document.getElementById('btn-shield').addEventListener('click', () => {
+            setAction('shield');
+            // Switch to home view for shielding
+            if (currentView !== 'home' && gamePhase === 'combat') {
+                toggleView();
+            }
+        });
+        document.getElementById('btn-build').addEventListener('click', () => {
+            setAction('build');
+            // Switch to home view for building
+            if (currentView !== 'home' && gamePhase === 'combat') {
+                toggleView();
+            }
+        });
+        
+        function setAction(action) {
+            currentAction = action;
+            document.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn-${action}`).classList.add('active');
+        }
+        
+        // Render functions
+        function renderHomeGrid() {
+            homeGrid.querySelectorAll('.cell').forEach(cell => {
+                const pos = parseInt(cell.dataset.pos);
+                
+                // Clear dynamic classes
+                cell.classList.remove('capital', 'generator', 'built-generator', 'destroyed', 'shielded', 'incoming-attack', 'building', 'attacked');
+                
+                // Render attacked cells (disabled for building) - render first as background
+                if (attackedCells.includes(pos)) {
+                    cell.classList.add('attacked');
+                }
+                
+                // Render starting units
+                const unit = myUnits.find(u => u.pos === pos);
+                if (unit) {
+                    if (unit.health > 0) {
+                        cell.classList.add(unit.type);
+                    } else {
+                        cell.classList.add('destroyed');
+                    }
+                }
+                
+                // Render building generators
+                if (buildingPositions.includes(pos)) {
+                    cell.classList.add('building');
+                }
+                
+                // Render built generators (purple)
+                if (builtGeneratorPositions.includes(pos)) {
+                    cell.classList.add('built-generator');
+                }
+                
+                // Render shields
+                if (activeShields.some(s => s.pos === pos)) {
+                    cell.classList.add('shielded');
+                }
+                
+                // Render incoming attacks
+                const incoming = incomingAttacks.find(a => a.pos === pos);
+                if (incoming) {
+                    cell.classList.add('incoming-attack');
+                }
+            });
+        }
+        
+        function renderAwayGrid() {
+            awayGrid.querySelectorAll('.cell').forEach(cell => {
+                const pos = parseInt(cell.dataset.pos);
+                
+                // Clear dynamic classes
+                cell.classList.remove('attack-pending', 'revealed-capital', 'revealed-generator', 'revealed-built-generator', 'queued');
+                
+                // Render queued attacks (when quick cast is off)
+                if (queuedAttacks.includes(pos)) {
+                    cell.classList.add('queued');
+                }
+                
+                // Render revealed enemy units (when their HP is depleted)
+                const revealedUnit = revealedEnemyUnits.find(u => u.pos === pos);
+                if (revealedUnit) {
+                    if (revealedUnit.type === 'capital') {
+                        cell.classList.add('revealed-capital');
+                    } else if (revealedUnit.type === 'generator') {
+                        cell.classList.add('revealed-generator');
+                    } else if (revealedUnit.type === 'builtGenerator') {
+                        cell.classList.add('revealed-built-generator');
+                    }
+                }
+                
+                // Render pending attacks (in flight)
+                if (pendingAttacks.some(a => a.pos === pos)) {
+                    cell.classList.add('attack-pending');
+                }
+            });
+        }
+        
+        // Track active timer elements by position
+        let activeTimerElements = {};
+        
+        function startAttackTimer(attack) {
+            const cell = homeGrid.querySelector(`[data-pos="${attack.pos}"]`);
+            
+            // Create unique ID for this attack
+            const attackId = `${attack.pos}-${attack.arriveTime}`;
+            
+            // Remove existing timer for this position if any
+            if (activeTimerElements[attack.pos]) {
+                activeTimerElements[attack.pos].remove();
+            }
+            
+            const timer = document.createElement('div');
+            timer.className = 'attack-timer';
+            timer.dataset.attackId = attackId;
+            cell.appendChild(timer);
+            
+            activeTimerElements[attack.pos] = timer;
+            
+            const updateTimer = () => {
+                // Check if this timer still exists and attack is still pending
+                if (!document.body.contains(timer)) return;
+                if (!incomingAttacks.find(a => a.pos === attack.pos && a.arriveTime === attack.arriveTime)) {
+                    timer.remove();
+                    delete activeTimerElements[attack.pos];
+                    return;
+                }
+                
+                const remaining = Math.max(0, (attack.arriveTime - Date.now()) / 1000);
+                timer.textContent = remaining.toFixed(1) + 's';
+                
+                if (remaining > 0) {
+                    requestAnimationFrame(updateTimer);
+                } else {
+                    timer.remove();
+                    delete activeTimerElements[attack.pos];
+                }
+            };
+            updateTimer();
+        }
+        
+        // Clean up timer elements when attacks land
+        function cleanupTimerForPosition(pos) {
+            if (activeTimerElements[pos]) {
+                activeTimerElements[pos].remove();
+                delete activeTimerElements[pos];
+            }
+        }
+        
+        function updateManaBar() {
+            const percentage = (mana / maxMana) * 100;
+            document.getElementById('mana-fill').style.width = percentage + '%';
+            document.getElementById('mana-value').textContent = `${Math.floor(mana)}/${maxMana}`;
+            
+            // Update button states based on mana (use config values)
+            const shootCost = gameConfig ? gameConfig.actions.shoot.cost : 200;
+            const shieldCost = gameConfig ? gameConfig.actions.shield.cost : 55;
+            const buildCost = gameConfig ? gameConfig.actions.build.cost : 100;
+            
+            document.getElementById('btn-shoot').classList.toggle('disabled', mana < shootCost);
+            document.getElementById('btn-shield').classList.toggle('disabled', mana < shieldCost);
+            document.getElementById('btn-build').classList.toggle('disabled', mana < buildCost);
+        }
+        
+        function updateHealthBar() {
+            const percentage = maxHealth > 0 ? (health / maxHealth) * 100 : 0;
+            document.getElementById('health-fill').style.width = percentage + '%';
+            document.getElementById('health-value').textContent = `${health}/${maxHealth}`;
+            
+            // Change color if low HP
+            const healthFill = document.getElementById('health-fill');
+            if (percentage < 30) {
+                healthFill.style.background = 'linear-gradient(90deg, #ff0000, #ff3333)';
+                healthFill.style.animation = 'criticalPulse 0.5s ease infinite alternate';
+            } else if (percentage < 60) {
+                healthFill.style.background = 'linear-gradient(90deg, #ff6600, #ff9933)';
+                healthFill.style.animation = 'none';
+            } else {
+                healthFill.style.background = 'linear-gradient(90deg, #ff0044, #ff4466, #ff6688)';
+                healthFill.style.animation = 'none';
+            }
+        }
+        
+        function updateHealthFromUnits() {
+            // This function is now deprecated - HP is tracked by server
+            // Keeping for backwards compatibility
+            updateHealthBar();
+        }
+        
+        function showNotification(message, type) {
+            const notif = document.createElement('div');
+            notif.className = `notification ${type}`;
+            notif.textContent = message;
+            notifications.appendChild(notif);
+            
+            setTimeout(() => {
+                notif.remove();
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

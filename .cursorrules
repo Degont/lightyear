@@ -1,0 +1,34 @@
+project_name: "GridGhost-RT"
+tech_stack: 
+  - frontend: "HTML5 Canvas, CSS3, Vanilla JS"
+  - backend: "Node.js, Express, Socket.io"
+  - architecture: "Authoritative Server (prevents cheating on unit placement)"
+
+game_mechanics:
+  grid_size: "10x10"
+  starting_stats:
+    - type: "Health"
+      max_value: 500
+      current_value: 500
+    - type: "Mana"
+      max_value: 10000
+      current_value: 1000
+  starting_units:
+    - type: "Capital"
+      count: 1
+      health: 100
+      mana_gen: 0
+    - type: "Generator"
+      count: 4
+      health: 20
+      mana_gen: 37.5 # per second
+  actions:
+    - shoot: { cost: 10, delay: 6s, damage: 100 }
+    - shield: { cost: 25, delay: 0s, duration: 2s }
+    - build_gen: { cost: 100, delay: 5s, mana_gen: 2 }
+
+visibility_rules:
+  - player_view: "Own Field (Visible) | Opponent Field (Hidden/Fog), can switch between views for attack and defense" 
+  - action_visibility: "On own field can see their capital, generators, any incoming attacks and how long before they arrive (the delay left), shields that you have placed, new generators that you have made. On the opponents grid you can see attacks you have launched and shields, they have deployed."
+  - interaction: "Attacks are launched blindly onto the Opponent's Grid coordinates."
+  - feedback: "Only 'Hit' or 'Miss' notifications sent from server."
